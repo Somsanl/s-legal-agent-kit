@@ -14,7 +14,7 @@
 - `slegal_receipt_search` (`READ`, `accounting:read`) — ค้นหา `RC` ตามเลขเอกสาร ลูกค้า คดี ช่วงวันที่ หรือสถานะ พร้อมสถานะจับคู่ธนาคาร
 - `slegal_receipt_get` (`READ`, `accounting:read`) — อ่านรายละเอียด `RC` การยืนยันรับเงินจริง การจัดสรรรับชำระ สถานะแก้ไขวันที่ และสถานะ PDF
 - `slegal_accounting_pdf_ensure` (`PREPARE_CACHE`, `accounting:draft`, rate limit `30/min`) — ตรวจและสร้างแคช PDF ฉบับมาตรฐานให้ตรง `content_version` **โดยไม่แก้ไขข้อมูลบัญชีและไม่ส่งหาลูกค้าอัตโนมัติ**
-- `slegal_document_address_correct` (`SAFE_WRITE`, `accounting:draft`) — แก้ไขเฉพาะที่อยู่ของลูกค้ารายเดิม (**ฝั่งเซิร์ฟเวอร์ล็อก `mode="address_only"` ตายตัว** ห้ามเปลี่ยนตัวลูกค้า `customerPartyId`/`customerTaxId`/ยอดเงิน/วันที่) ใช้ได้เฉพาะเอกสารที่ออกแล้วในงวดบัญชีที่เปิดอยู่ (`Asia/Bangkok`) พร้อม `expectedUpdatedAt`
+- `slegal_document_address_correct` (`SAFE_WRITE`, `accounting:draft`) — แก้ไขเฉพาะที่อยู่ของลูกค้ารายเดิม (**ฝั่งเซิร์ฟเวอร์ล็อก `mode="address_only"` ตายตัว** ห้ามเปลี่ยนตัวลูกค้า `customerPartyId`/`customerTaxId`/ยอดเงิน/วันที่) ใช้ได้เฉพาะเอกสารที่ออกแล้วในงวดบัญชีที่เปิดอยู่ (`Asia/Bangkok`) พร้อม `expectedUpdatedAt` *(หมายเหตุ: การแก้ไขเฉพาะช่องหมายเหตุ `mode="notes_only"` บนใบเสร็จที่ออกแล้ว ดำเนินการได้ทาง Web UI ภายใต้สิทธิ์ `accounting.manage` และงวดเปิดเท่านั้น โดยไม่แตะยอดเงิน วันที่ หรือ GL)*
 - `slegal_receipt_draft_prepare` (`DRAFT_WRITE`, `accounting:draft`) — เตรียมร่าง `RC` พร้อมแนบสลิปโอนตรวจ SHA-256 รอให้นักบัญชีตรวจสอบและกดออกเลขจริงบนเว็บ (ห้ามออกเลขจริงและห้ามโพสต์ GL)
 
 ### กลุ่ม 3: เจ้าหนี้ & เอกสารซื้อ (`ap` — 2 READ + 3 Draft/Append)
@@ -50,7 +50,7 @@
 - `slegal_client_billing_draft_create` (`DRAFT_WRITE`, `accounting:draft`) — สร้างร่างใบแจ้งหนี้/ใบเบิกลูกความ (`status="draft"`) จาก `EXP` ผ่าน `createDraftClientBillingDocument` (ตัด `SL-...` และข้อความภายในอัตโนมัติ ห้ามออกจริง)
 - `slegal_supporting_evidence_attach` (`DRAFT_WRITE`, `accounting:draft`) — แนบหลักฐานประกอบแบบ Append-Only ให้ `billable_expense_item` หรือ `employee_claim_line` ที่อนุมัติแล้ว พร้อม SHA-256 และ malware scan
 - `slegal_partner_ledger_overview_get` (`READ`, `accounting:read` + **`partner-ledger.manage`**) — อ่านภาพรวมบัญชีบริหารหุ้นส่วนและสภาพคล่องสำนักงาน (**STRICTLY READ ONLY**)
-- `slegal_unallocated_office_expenses_list` (`READ`, `accounting:read` + **`partner-ledger.manage`**) — อ่านค่าใช้จ่ายสำนักงานที่ยังไม่จัดสรรเข้า OMEC (**OMEC STRICTLY READ ONLY**)
+- `slegal_unallocated_office_expenses_list` (`READ`, `accounting:read` + **`partner-ledger.manage`**) — อ่านค่าใช้จ่ายสำนักงานที่ยังไม่จัดสรรเข้า OMEC ด้วย canonical read-only CTE เดียวกับหน้าสรุปเว็บ (แยกแยะรายบรรทัด/EC ที่ผูก claim แล้วหรือเรียกเก็บลูกความได้แม่นยำ ปลอด false positive และ **OMEC STRICTLY READ ONLY**)
 
 ---
 
@@ -64,6 +64,12 @@
 | **ทนายความ / หุ้นส่วน / ผู้ทำงานในสำนวน** | **`SECTION_40_6`** (มาตรา 40(6) วิชาชีพอิสระ — กฎหมาย, ท.ป. 4/2528 ข้อ 6) | **3%** | ออกแยกรายรายการค่าตอบแทนที่จ่ายจริง (`compensation_line`) |
 | **ผู้แนะนำงานภายนอก (`tier_1_external`)** | **`SECTION_40_2`** (มาตรา 40(2) ค่านายหน้า / ค่าตอบแทนจากการรับทำงานให้) | ตามเกณฑ์กฎหมาย/สัญญา | ใช้เฉพาะผู้แนะนำงานภายนอกตามที่ตั้งค่าในระบบ |
 | **ค่าบริการทั่วไป / ค่าจ้างทำของ** | **มาตรา 3 เตรส** (`PAYMENT_UNDER_3_TER`) | **3%** | ตรวจใบกำกับภาษี/ใบเสร็จผู้ขายก่อนหัก |
+
+- **เงื่อนไขการจัดหน้า 50 ทวิ ฉบับกรมสรรพากร (3 หน้า vs 6 หน้า)**:
+  - ออก **3 หน้า** (`ฉบับที่ 1 / ฉบับที่ 2 / สำเนาคู่ฉบับ`) อัตโนมัติ เมื่อมีรายการเงินได้เดี่ยวที่ลงในช่อง `ข้อ 6.` หน้า 1 ได้ครบถ้วนชัดเจนและไม่ล้นกรอบ
+  - ออก **6 หน้า** (แนบใบแนบ) อัตโนมัติ เมื่อมีหลายรายการ ใช้ช่องร่วม หรือข้อความยาวเกินพื้นที่หน้า 1
+- **การแยกสิทธิ์คีย์ทีมกฎหมาย vs ทีมบัญชี**:
+  - คีย์ 5-scope ของทนายความ (`context:read`, `legal:read`, `legal:write`, `expenses:draft`, `evidence:write`) จะถูกเซิร์ฟเวอร์ตัดสิทธิ์เครื่องมือบัญชีทั้งหมด (`0` accounting tools) และซ่อนรายการใบเสนอราคา/ยอดการเงินเพื่อความปลอดภัยสูงสุด
 
 ---
 

@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-    Installs or updates the S-Legal Antigravity Plugin and UTF-8 MCP Bridge on Windows.
+    Installs or updates the S-Legal Antigravity Plugin (14 skills), cross-agent ~/.agents/skills/, and UTF-8 MCP Bridge on Windows.
 .DESCRIPTION
-    Supports both local cloned/staging execution (-SourceDir) and 1-command online install:
-    irm https://raw.githubusercontent.com/Somsanl/s-legal-agent-kit/main/install-windows.ps1 | iex
+    Supports local cloned/staging execution (-SourceDir) and 1-command online install/update:
+    & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/Somsanl/s-legal-agent-kit/main/install-windows.ps1'))) -BaseUrl 'https://your-slegal-host.example.com'
 #>
 [CmdletBinding()]
 param(
@@ -12,6 +12,7 @@ param(
     [string]$BaseUrl = "",
     [switch]$SkipConfig,
     [switch]$SkipKey,
+    [switch]$SkipAgentsSkills,
     [switch]$ForceRemoveGlobalCollision
 )
 
@@ -46,6 +47,25 @@ function Write-Utf8NoBomFile([string]$Path, [string]$Content) {
         New-Item -ItemType Directory -Path $parent -Force | Out-Null
     }
     [System.IO.File]::WriteAllText($Path, $Content, $Utf8NoBom)
+}
+
+function Assert-NotReparsePoint([string]$Path, [string]$Label) {
+    if (Test-Path -LiteralPath $Path) {
+        $item = Get-Item -LiteralPath $Path -Force
+        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            throw "$Label ($Path) เป็น symlink/reparse point ซึ่งไม่อนุญาตเพื่อความปลอดภัย กรุณาตรวจสอบหรือลบออกก่อน"
+        }
+    }
+}
+
+function Test-IsPlaceholderHost([string]$EndpointUrl) {
+    try {
+        $u = [Uri]$EndpointUrl
+        $h = $u.Host.ToLowerInvariant()
+        return ($h -eq "example.com" -or $h.EndsWith(".example.com"))
+    } catch {
+        return $false
+    }
 }
 
 function Resolve-RealPython39Plus {
@@ -169,6 +189,16 @@ function ConvertTo-NormalizedEndpoint([string]$RawUrl, [bool]$AllowPlaceholder) 
     return $builder.Uri.AbsoluteUri.TrimEnd("/")
 }
 
+function Remove-PyCacheTree([string]$RootDir) {
+    if (-not (Test-Path -LiteralPath $RootDir)) { return }
+    Get-ChildItem -LiteralPath $RootDir -Directory -Recurse -Filter "__pycache__" -Force -ErrorAction SilentlyContinue | ForEach-Object {
+        Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Get-ChildItem -LiteralPath $RootDir -File -Recurse -Filter "*.pyc" -Force -ErrorAction SilentlyContinue | ForEach-Object {
+        Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+    }
+}
+
 $TempExtractRoot = $null
 try {
     Write-Info "กำลังตรวจสอบ Python 3.9+ และเตรียมการติดตั้ง S-Legal Agent Kit..."
@@ -201,8 +231,11 @@ try {
         $KitRoot = $extracted.FullName
     }
 
-    # 1. Install/update MCP Bridge into ~/.slegal/mcp/ (NEVER touch endpoint or api_key)
-    $McpDestDir = Join-Path $TargetHome ".slegal\mcp"
+    # 1. Install/update MCP Bridge into ~/.slegal/mcp/ (NEVER overwrite valid api_key)
+    $SlegalDir = Join-Path $TargetHome ".slegal"
+    $McpDestDir = Join-Path $SlegalDir "mcp"
+    Assert-NotReparsePoint -Path $SlegalDir -Label "โฟลเดอร์ .slegal"
+    Assert-NotReparsePoint -Path $McpDestDir -Label "โฟลเดอร์ .slegal\mcp"
     New-Item -ItemType Directory -Path $McpDestDir -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $KitRoot "mcp\bridge.py") -Destination (Join-Path $McpDestDir "bridge.py") -Force
     Copy-Item -LiteralPath (Join-Path $KitRoot "mcp\run-slegal-mcp.py") -Destination (Join-Path $McpDestDir "run-slegal-mcp.py") -Force
@@ -210,13 +243,47 @@ try {
     Write-Ok "ติดตั้ง MCP Bridge UTF-8 ลง $McpDestDir เรียบร้อย"
 
     # 2. Install/update Native Plugin into ~/.gemini/config/plugins/slegal/
-    $GeminiConfigDir = Join-Path $TargetHome ".gemini\config"
-    $PluginDestDir = Join-Path $GeminiConfigDir "plugins\slegal"
+    $GeminiDir = Join-Path $TargetHome ".gemini"
+    $GeminiConfigDir = Join-Path $GeminiDir "config"
+    $PluginsParentDir = Join-Path $GeminiConfigDir "plugins"
+    $PluginDestDir = Join-Path $PluginsParentDir "slegal"
+    Assert-NotReparsePoint -Path $GeminiDir -Label "โฟลเดอร์ .gemini"
+    Assert-NotReparsePoint -Path $GeminiConfigDir -Label "โฟลเดอร์ .gemini\config"
+    Assert-NotReparsePoint -Path $PluginsParentDir -Label "โฟลเดอร์ plugins"
+    Assert-NotReparsePoint -Path $PluginDestDir -Label "โฟลเดอร์ปลั๊กอิน slegal"
+
     if (Test-Path -LiteralPath $PluginDestDir) {
         Remove-Item -LiteralPath $PluginDestDir -Recurse -Force
     }
     New-Item -ItemType Directory -Path $PluginDestDir -Force | Out-Null
     Copy-Item -Path (Join-Path $KitRoot "plugins\slegal\*") -Destination $PluginDestDir -Recurse -Force
+    Remove-PyCacheTree -RootDir $PluginDestDir
+
+    # 2B. Install/update managed skills into cross-agent ~/.agents/skills/ (non-destructive)
+    $SourceSkillsRoot = Join-Path $KitRoot "plugins\slegal\skills"
+    $ManagedSkills = @(Get-ChildItem -LiteralPath $SourceSkillsRoot -Directory | Sort-Object Name)
+    $InstalledSkillCount = $ManagedSkills.Count
+
+    if (-not $SkipAgentsSkills) {
+        $AgentsDir = Join-Path $TargetHome ".agents"
+        $AgentsSkillsDir = Join-Path $AgentsDir "skills"
+        Assert-NotReparsePoint -Path $AgentsDir -Label "โฟลเดอร์ .agents"
+        Assert-NotReparsePoint -Path $AgentsSkillsDir -Label "โฟลเดอร์ .agents\skills"
+        New-Item -ItemType Directory -Path $AgentsSkillsDir -Force | Out-Null
+
+        foreach ($skillDir in $ManagedSkills) {
+            $destSkillDir = Join-Path $AgentsSkillsDir $skillDir.Name
+            Assert-NotReparsePoint -Path $destSkillDir -Label "โฟลเดอร์สกิล $($skillDir.Name)"
+            if (Test-Path -LiteralPath $destSkillDir) {
+                Remove-Item -LiteralPath $destSkillDir -Recurse -Force
+            }
+            Copy-Item -LiteralPath $skillDir.FullName -Destination $destSkillDir -Recurse -Force
+            Remove-PyCacheTree -RootDir $destSkillDir
+        }
+        Write-Ok "อัปเดตสกิลมาตรฐานทั้ง $InstalledSkillCount สกิลลง $AgentsSkillsDir เรียบร้อย (สกิลส่วนตัวอื่นคงเดิม 100%)"
+    } else {
+        Write-Info "ข้ามการคัดลอกสกิลลง ~/.agents/skills/ (-SkipAgentsSkills)"
+    }
 
     # 3. Write machine-resolved mcp_config.json inside the plugin (UTF-8 enforced for Windows cp874 safety)
     $McpConfigObject = [ordered]@{
@@ -233,7 +300,7 @@ try {
     }
     $McpConfigJson = ($McpConfigObject | ConvertTo-Json -Depth 6) + "`n"
     Write-Utf8NoBomFile -Path (Join-Path $PluginDestDir "mcp_config.json") -Content $McpConfigJson
-    Write-Ok "ติดตั้งปลั๊กอินและตั้งค่า mcp_config.json (-X utf8) ใน $PluginDestDir เรียบร้อย"
+    Write-Ok "ติดตั้งปลั๊กอิน ($InstalledSkillCount สกิล) และตั้งค่า mcp_config.json (-X utf8) ใน $PluginDestDir เรียบร้อย"
 
     # 4. Check legacy global ~/.gemini/config/mcp_config.json collision
     $GlobalMcpPath = Join-Path $GeminiConfigDir "mcp_config.json"
@@ -268,22 +335,21 @@ try {
         }
     }
 
-    # 5A. S-Legal Endpoint onboarding (~/.slegal/mcp/endpoint)
+    # 5A. S-Legal Endpoint onboarding (~/.slegal/mcp/endpoint) — idempotent & placeholder-upgrade aware
     $EndpointFilePath = Join-Path $McpDestDir "endpoint"
+    Assert-NotReparsePoint -Path $EndpointFilePath -Label "ไฟล์ endpoint"
+    $ExistingEndpoint = ""
     $HasExistingEndpoint = $false
     if (Test-Path -LiteralPath $EndpointFilePath) {
-        $epItem = Get-Item -LiteralPath $EndpointFilePath -Force
-        if ($epItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-            throw "ไฟล์ $EndpointFilePath เป็น symlink/reparse point ซึ่งไม่อนุญาต กรุณาลบและสร้างใหม่"
-        }
         $epExisting = ([System.IO.File]::ReadAllText($EndpointFilePath, $Utf8NoBom)).Trim()
         if ($epExisting.Length -gt 0) {
             $HasExistingEndpoint = $true
-            Write-Ok "พบ S-Legal Endpoint เดิมที่ $EndpointFilePath — คงไว้ไม่เปลี่ยนแปลง"
+            $ExistingEndpoint = $epExisting
         }
     }
 
     $UsedPlaceholderEndpoint = $false
+    $allowPlaceholder = [bool]($SkipKey -or $SkipConfig)
     if (-not $HasExistingEndpoint) {
         if ($SkipConfig) {
             Write-Warn "ข้ามการตั้งค่า Endpoint (-SkipConfig) — ก่อนใช้งานจริงให้นำ URL ใส่ใน $EndpointFilePath"
@@ -294,31 +360,46 @@ try {
                 Write-Info "กรุณากรอก S-Legal URL ของสำนักงานท่าน (เช่น https://your-slegal-host.example.com)"
                 $rawEndpoint = Read-Host "S-Legal Base URL"
             }
-            $allowPlaceholder = [bool]($SkipKey -or $SkipConfig)
             $normalizedEndpoint = ConvertTo-NormalizedEndpoint -RawUrl $rawEndpoint -AllowPlaceholder $allowPlaceholder
-            $epUri = [Uri]$normalizedEndpoint
-            if ($epUri.Host.ToLowerInvariant() -eq "example.com" -or $epUri.Host.ToLowerInvariant().EndsWith(".example.com")) {
-                $UsedPlaceholderEndpoint = $true
-            }
+            $UsedPlaceholderEndpoint = Test-IsPlaceholderHost $normalizedEndpoint
             Write-Utf8NoBomFile -Path $EndpointFilePath -Content ($normalizedEndpoint + "`n")
             Protect-PrivateFileAcl -FilePath $EndpointFilePath
             Write-Ok "บันทึก S-Legal Endpoint ลง $EndpointFilePath เรียบร้อย"
         }
-    } elseif ($BaseUrl -and $BaseUrl.Trim()) {
-        $epUriCheck = [Uri]([System.IO.File]::ReadAllText($EndpointFilePath, $Utf8NoBom)).Trim()
-        if ($epUriCheck.Host.ToLowerInvariant() -eq "example.com" -or $epUriCheck.Host.ToLowerInvariant().EndsWith(".example.com")) {
-            $UsedPlaceholderEndpoint = $true
+    } else {
+        $existingIsPlaceholder = Test-IsPlaceholderHost $ExistingEndpoint
+        if ($BaseUrl -and $BaseUrl.Trim()) {
+            $candidateNormalized = ConvertTo-NormalizedEndpoint -RawUrl $BaseUrl -AllowPlaceholder $allowPlaceholder
+            $candidateIsPlaceholder = Test-IsPlaceholderHost $candidateNormalized
+            if ($existingIsPlaceholder -and -not $candidateIsPlaceholder) {
+                Write-Utf8NoBomFile -Path $EndpointFilePath -Content ($candidateNormalized + "`n")
+                Protect-PrivateFileAcl -FilePath $EndpointFilePath
+                $UsedPlaceholderEndpoint = $false
+                Write-Ok "อัปเกรด S-Legal Endpoint จากค่าตัวอย่างเป็น URL จริงที่ $EndpointFilePath เรียบร้อย"
+            } else {
+                $UsedPlaceholderEndpoint = $existingIsPlaceholder
+                $existingNormCompare = $ExistingEndpoint.TrimEnd("/")
+                try {
+                    $existingNormCompare = ConvertTo-NormalizedEndpoint -RawUrl $ExistingEndpoint -AllowPlaceholder $true
+                } catch {
+                }
+                if ($existingNormCompare -eq $candidateNormalized) {
+                    Write-Ok "พบ S-Legal Endpoint เดิมที่ $EndpointFilePath (ตรงกับ -BaseUrl ที่ระบุ — คงไว้ไม่เปลี่ยนแปลง)"
+                } else {
+                    Write-Info "พบ S-Legal Endpoint เดิมที่ $EndpointFilePath — คงค่าเดิมไว้ไม่เขียนทับ (หากต้องการเปลี่ยน URL ให้ลบไฟล์นี้แล้วรันใหม่)"
+                }
+            }
+        } else {
+            $UsedPlaceholderEndpoint = $existingIsPlaceholder
+            Write-Ok "พบ S-Legal Endpoint เดิมที่ $EndpointFilePath — คงไว้ไม่เปลี่ยนแปลง"
         }
     }
 
-    # 5B. Personal API Key onboarding (~/.slegal/mcp/api_key)
+    # 5B. Personal API Key onboarding (~/.slegal/mcp/api_key) — NEVER accept via CLI flag, NEVER overwrite valid key
     $KeyFilePath = Join-Path $McpDestDir "api_key"
+    Assert-NotReparsePoint -Path $KeyFilePath -Label "ไฟล์ api_key"
     $HasValidExistingKey = $false
     if (Test-Path -LiteralPath $KeyFilePath) {
-        $existingItem = Get-Item -LiteralPath $KeyFilePath -Force
-        if ($existingItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-            throw "ไฟล์ $KeyFilePath เป็น symlink/reparse point ซึ่งไม่อนุญาต กรุณาลบและสร้างใหม่"
-        }
         $existingText = ([System.IO.File]::ReadAllText($KeyFilePath, $Utf8NoBom)).Trim()
         if ($existingText.Length -gt 0) {
             $HasValidExistingKey = $true

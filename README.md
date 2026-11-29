@@ -1,28 +1,36 @@
-# S-Legal Agent Kit for Antigravity (`v1.1.0`)
+# S-Legal Agent Kit for Antigravity (`v1.2.0`)
 
-ชุดปลั๊กอินและตัวเชื่อม **S-Legal MCP** อย่างเป็นทางการสำหรับทีมงานสำนักงานกฎหมาย S-Legal ใช้ได้ทั้งบน **Windows** และ **macOS** ภายในคำสั่งเดียวโดยไม่ต้องตั้งค่าซับซ้อน — **เปิดใช้งานจริงครบ 95 เครื่องมือบน Production (`36` งานกฎหมาย + `57` บัญชี/วางบิล/ภาษี + `2` ระบบ)**
+ชุดปลั๊กอิน (`14` สกิลมาตรฐาน) และตัวเชื่อม **S-Legal MCP** อย่างเป็นทางการสำหรับทีมทนายความและทีมบัญชี ใช้ได้ทั้งบน **Windows** และ **macOS** ภายในคำสั่งเดียว — **เปิดใช้งานจริงครบ 95 เครื่องมือบน Production (`36` งานกฎหมาย + `57` บัญชี/วางบิล/ภาษี + `2` ระบบ)** พร้อมติดตั้งสกิลให้ทั้ง **Antigravity Plugin (`~/.gemini/config/plugins/slegal/`)** และ **Cross-Agent Skills (`~/.agents/skills/`)** โดยไม่แตะต้องสกิลส่วนตัวอื่น
 
 ---
 
-## ชุดนี้ช่วยงานอะไรได้บ้าง?
+## ชุดนี้ช่วยงานอะไรได้บ้าง? (`14` สกิลครบวงจร)
 
-### 1. สำหรับทีมทนายความ (`Legal Team` — `36` เครื่องมือ Live บน Production)
+### 1. สำหรับทีมทนายความ (`Legal Team` — `12` สกิล + `36` เครื่องมือ Live + ตั้งเบิก 5-Scope)
 | สกิล | ความสามารถหลัก |
 |---|---|
+| **`thai-junior-lawyer-playbook`** | Playbook งานคดีครบ 8 ระยะตั้งแต่รับเรื่อง (KYC/DBD) -> ใบแต่งทนาย -> วิเคราะห์ฎีกา -> ค่าใช้จ่ายตั้งฟ้อง -> ชุดฟ้อง 6 ชิ้น -> ติดตาม 6 ด่าน -> เตรียมชี้สองสถาน/สืบพยาน -> หลังกลับจากศาล |
 | **`slegal-case-intake`** | เปิด/อัปเดตแฟ้มงานใน `Cases` ทั้งคดีขึ้นศาลและงานที่ปรึกษา/สัญญา/โนติส ตรวจแฟ้มซ้ำ จัดการคู่ความตามมาตรฐานศาลไทย จัดการเอกสารสำนวน และออกแบบพิมพ์ศาล `.docx` |
-| **`slegal-work-tracker`** | เช็กคิว `งานที่ต้องติดตาม` ดูภาพรวมสำนวนครบใบเดียว (`slegal_case_snapshot_get` พร้อม QT Fee Privacy Gate) ตั้ง/แก้ไข/ย้ายแท็บงาน (`slegal_task_edit`) ตามคำสั่งศาล ยกเลิกคำร้อง soft-cancel (`slegal_filing_cancel`) ลงนัดศาลพร้อมงานเตรียมคดี บันทึกผลหลังนัดแบบ Atomic (`slegal_hearing_record_outcome`) ค้นค่านำหมาย 262 ศาล อัปเดตอุทธรณ์/ฎีกา ป.พ.พ. ม.193/8 และอัปโหลดเอกสารคดี |
+| **`thai-filing-cost-jurisdiction`** | ตรวจเขตอำนาจศาล, คำนวณค่าขึ้นศาลตามตารางท้าย ป.วิ.พ., ค้นค่านำหมาย 262 ศาล (`slegal_court_service_fee_lookup`), และสรุปงบประมาณตั้งฟ้อง |
+| **`thai-first-filing-bundle`** | เตรียมและตรวจชุดยื่นฟ้องครั้งแรกครบ 6 ชิ้นมาตรฐาน (คำฟ้อง, คำขอท้ายฟ้อง, เอกสารท้ายฟ้อง, บัญชีพยาน, หมายเรียก, คำแถลงปิดหมาย) |
+| **`slegal-work-tracker`** | คิว `งานที่ต้องติดตาม`, ภาพรวมสำนวน (`slegal_case_snapshot_get` พร้อม QT Fee Privacy Gate), แก้ไข/ย้ายแท็บงาน (`slegal_task_edit`), Soft-Cancel คำร้อง (`slegal_filing_cancel`), บันทึกผลหลังนัดแบบ Atomic (`slegal_hearing_record_outcome`), อุทธรณ์/ฎีกา ป.พ.พ. ม.193/8, ค้นค่านำหมาย 262 ศาล, คลังเอกสาร, และสมุดเบอร์โทร |
+| **`thai-trial-prep-playbook`** | เตรียมก่อนนัดชี้สองสถาน (ตรวจคำให้การ + ผังพยาน), บันทึกถ้อยคำล่วงหน้า 7 วัน, และชุดคำถามซักถาม/ถามค้าน |
+| **`thai-post-hearing-sync`** | ขั้นตอนหลังกลับจากศาล: OCR รายงานกระบวนฯ/คำสั่งศาล -> บันทึกผลและลงนัดถัดไป -> อัปโหลดเอกสาร -> ตั้งงานเตือนทุกคำสั่งศาลที่มีกำหนดวัน |
 | **`slegal-dbd-order`** | สั่งคัดเอกสาร DBD e-Service (หนังสือรับรอง, บอจ.5, งบการเงิน) ส่งใบ Pay-in/QR ให้ผู้มีอำนาจชำระเงิน และดาวน์โหลด e-Certificate เข้าสำนวน |
-| **`thai-legal-drafting`** | ร่างคำฟ้องแพ่ง คำร้องศาล 3 ส่วน พิสูจน์อักษรภาษาไทยทางการ และสร้างไฟล์ `.docx` ฟอนต์ `TH SarabunPSK 15 pt` ตัดคำถูกต้อง |
+| **`thai-contract-review`** | วิเคราะห์ ตรวจแก้ และจัดทำตารางความเสี่ยงสัญญาภาษาไทยตามลำดับแหล่งกฎหมายทางการ |
+| **`thai-proofreader`** | พิสูจน์อักษรภาษาไทยทางการ (พร้อมตัวสแกนคำผิดพบบ่อย/คำซ้ำ และหลักเกลาสำนวน) |
+| **`thai-legal-drafting`** | ร่างคำฟ้องแพ่ง คำร้องศาล 3 ส่วน กฎจัดหน้า 4 ข้อถาวร อักษรย่อ `จ.`/`ล.`/`หมาย จ.`/`หมาย ล.` และไฟล์ `.docx` แยกเด็ดขาดระหว่าง **แบบพิมพ์ศาล (`TH Sarabun New 17 pt`, `Exactly 33/30/22.5 pt`)** กับ **เอกสารสำนักงานทั่วไป (`15 pt`)** |
+| **`create-slegal-expense-claim`** | ตั้งเบิกค่าใช้จ่ายส่วนตัวของทนายความ (`EC`) ผ่าน Live MCP ด้วยสิทธิ์ทนาย 5-scope (ไม่ต้องใช้สิทธิ์บัญชี) พร้อมกฎ Work-Proof สำหรับค่าเดินทางและรายการเรียกเก็บลูกความ |
 
 ### 2. สำหรับทีมบัญชีและการเงิน (`Accounting Team` — `57` เครื่องมือ Live บน Production)
 | สกิล | สถานะเครื่องมือ | ความสามารถหลัก |
 |---|---|---|
-| **`slegal-billing-ops`** | **Live MCP (`23` เครื่องมือ)** | ออก/แก้ไขใบเสนอราคา (`QT`/`MBA`), บันทึกผลอนุมัติลูกค้า, ออก/แก้เลขใบแจ้งหนี้ (`INV` รวมถึงงานที่ปรึกษารายเดือน), บันทึกค่าใช้จ่ายสำนวน, และสร้างร่างตั้งเบิกพนักงาน (`EC`) พร้อมอัปโหลดสลิป |
-| **`slegal-accounting-ops`** | **Live MCP (`34` เครื่องมือ: `22 READ + 12 Safe Draft/Proof/Append`)** | ปฏิบัติงานครบทั้ง 7 กลุ่มภายใต้ **7 Red-Line Locks**: `GL`/งบทดลอง/ปิดงวด (`READ ONLY`), `RC` & PDF (`address_only` + เตรียมร่าง/แคช PDF), `AP` (ร่าง/แนบหลักฐาน), `PV` & สลิปจ่าย (เฉพาะ `ordinary + vendor` ตันที่ `paid_unposted`), Statement & กระทบยอด (Staging Draft + คู่แนะนำ), `50 ทวิ / ภ.ง.ด.3-53` (`SECTION_40_6` 3% vs `SECTION_40_2`), และค่าตอบแทน/ECP/วางบิล EXP/OMEC (`Partner Ledger` & `OMEC` **READ ONLY** เฉพาะ `partner-ledger.manage`) |
+| **`slegal-billing-ops`** | **Live MCP (`23` เครื่องมือ)** | ออก/แก้ไขใบเสนอราคา (`QT`/`MBA`), บันทึกผลอนุมัติลูกค้า, ออก/แก้เลขใบแจ้งหนี้ (`INV` รวมถึงงานที่ปรึกษารายเดือน), บันทึกค่าใช้จ่ายสำนวน, และตั้งเบิกพนักงาน (`EC`) พร้อมแนบสลิป |
+| **`slegal-accounting-ops`** | **Live MCP (`34` เครื่องมือ: `22 READ + 12 Safe Draft/Proof/Append`)** | ปฏิบัติงานครบทั้ง 7 กลุ่มภายใต้ **7 Red-Line Locks**: `GL`/งบทดลอง/ปิดงวด (`READ ONLY`), `RC` & PDF (`address_only` MCP / `notes_only` Web UI), `AP` (ร่าง/แนบหลักฐาน), `PV` & สลิปจ่าย (`ordinary + vendor` ตันที่ `paid_unposted`), Statement & กระทบยอด (Staging Draft + คู่แนะนำ), `50 ทวิ / ภ.ง.ด.3-53` (`SECTION_40_6` 3% vs `SECTION_40_2`, จัดหน้า 3 หน้า/6 หน้า), และค่าตอบแทน/ECP/วางบิล EXP/OMEC (`Partner Ledger` & `OMEC` **READ ONLY** เฉพาะ `partner-ledger.manage`) |
 
 ---
 
-## ติดตั้งง่ายใน 3 ขั้นตอน
+## ติดตั้งหรืออัปเดตง่ายใน 3 ขั้นตอน (คำสั่งเดียวจบ)
 
 ### ขั้นที่ 1: เตรียม S-Legal URL และ API Key ส่วนตัวของท่าน
 1. เปิดระบบ S-Legal ของสำนักงานท่าน (เช่น `https://your-slegal-host.example.com`) และเข้าสู่ระบบด้วยบัญชีของท่านเอง
@@ -31,57 +39,57 @@
 
 | บทบาททีมงาน | Scopes ที่แนะนำตอนสร้าง API Key ใน `ตั้งค่า > Integrations` |
 |---|---|
-| **ทีมทนายความ** | `context:read`, `legal:read`, `legal:write`, `expenses:draft`, `evidence:write` |
+| **ทีมทนายความ (มาตรฐาน 5-Scope — ปลอดบัญชี 100%)** | `context:read`, `legal:read`, `legal:write`, `expenses:draft`, `evidence:write` |
 | **ทีมบัญชี (อ่าน/ตรวจอย่างเดียว)** | `context:read`, `accounting:read` |
 | **ทีมบัญชี (จัดเตรียมร่างเอกสาร/หลักฐาน)** | `context:read`, `accounting:read`, `accounting:draft`, `sales:draft`, `expenses:draft`, `evidence:write` |
 
 ### ขั้นที่ 2: รันคำสั่งติดตั้งเพียงคำสั่งเดียว
 
+> ตัวติดตั้งรับเฉพาะ `-BaseUrl` / `--base-url` เท่านั้น **ไม่รับ API Key ผ่านบรรทัดคำสั่ง** เพื่อไม่ให้คีย์ติดอยู่ในประวัติ shell — หากยังไม่มีไฟล์คีย์บนเครื่อง ระบบจะถามคีย์แบบซ่อนตัวอักษรให้กรอกอย่างปลอดภัย
+
 #### สำหรับ Windows (PowerShell)
 1. กดปุ่ม Windows พิมพ์ **`PowerShell`** แล้วเปิดหน้าต่าง **Windows PowerShell**
-2. วางคำสั่งด้านล่างแล้วกด Enter:
+2. วางคำสั่งด้านล่าง (แทนที่ `https://your-slegal-host.example.com` ด้วย URL ของสำนักงานท่าน) แล้วกด Enter:
 
 ```powershell
-irm https://raw.githubusercontent.com/Somsanl/s-legal-agent-kit/main/install-windows.ps1 | iex
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/Somsanl/s-legal-agent-kit/main/install-windows.ps1'))) -BaseUrl 'https://your-slegal-host.example.com'
 ```
 
-3. กรอกข้อมูล 2 รายการตามหน้าจอ:
-   - **S-Legal URL** ของสำนักงานท่าน (จะถูกบันทึกที่ `~/.slegal/mcp/endpoint`)
-   - **S-Legal API Key** (`<YOUR_SLEGAL_API_KEY>` แบบซ่อนตัวอักษร จะถูกบันทึกที่ `~/.slegal/mcp/api_key` พร้อมล็อกสิทธิ์เฉพาะผู้ใช้)
+3. หากยังไม่มี API Key บนเครื่อง หน้าจอจะให้วาง **S-Legal API Key** (`<YOUR_SLEGAL_API_KEY>` แบบซ่อนตัวอักษร) แล้วกด Enter
 
 #### สำหรับ macOS (Terminal)
 1. เปิดแอป **Terminal** (`Cmd + Space` พิมพ์ `Terminal`)
-2. วางคำสั่งด้านล่างแล้วกด Enter:
+2. วางคำสั่งด้านล่าง (แทนที่ `https://your-slegal-host.example.com` ด้วย URL ของสำนักงานท่าน) แล้วกด Enter:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Somsanl/s-legal-agent-kit/main/install-mac.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Somsanl/s-legal-agent-kit/main/install-mac.sh | bash -s -- --base-url 'https://your-slegal-host.example.com'
 ```
 
-3. กรอก **S-Legal URL** และ **S-Legal API Key** (`<YOUR_SLEGAL_API_KEY>` แบบซ่อนตัวอักษร) แล้วกด Enter
+3. หากยังไม่มี API Key บนเครื่อง หน้าจอจะให้วาง **S-Legal API Key** (`<YOUR_SLEGAL_API_KEY>` แบบซ่อนตัวอักษรผ่าน `/dev/tty`) แล้วกด Enter
 
-> **หมายเหตุ:** ตัวติดตั้งต้องการ **Python 3.9 ขึ้นไป** (ใช้เฉพาะไลบรารีมาตรฐานในตัว ไม่ต้อง `pip install` เพิ่ม)
+> **หมายเหตุ:** ตัวติดตั้งต้องการ **Python 3.9 ขึ้นไป** (ใช้เฉพาะไลบรารีมาตรฐานในตัว ไม่ต้อง `pip install` เพิ่ม) และหากไม่ต้องการให้คัดลอกสกิลลง `~/.agents/skills/` สามารถเติม `-SkipAgentsSkills` (Windows) หรือ `--skip-agents-skills` (macOS) ได้
 
 ### ขั้นที่ 3: เปิด/รีสตาร์ท Antigravity แล้วทดสอบ
-1. ปิดและเปิด **Antigravity** ใหม่เพื่อให้โหลดปลั๊กอิน `slegal`
+1. ปิดและเปิด **Antigravity** ใหม่เพื่อให้โหลดปลั๊กอิน `slegal` ครบทั้ง 14 สกิล
 2. เปิดแชตใหม่แล้วลองพิมพ์ทดสอบ:
    - `"เช็กสิทธิ์ S-Legal ของฉัน"`
    - `"เช็กงานที่ต้องติดตามรอบนี้ใน S-Legal"`
 
 ---
 
-## วิธีอัปเดตเป็นเวอร์ชันล่าสุด (`v1.1.0`)
+## วิธีอัปเดตเป็นเวอร์ชันล่าสุด (`v1.2.0`)
 
-ทีมงานที่ติดตั้งไว้แล้วสามารถอัปเกรดจาก `v1.0.0` เป็น **`v1.1.0`** ได้ทันทีโดย **รันคำสั่งติดตั้งเดิมซ้ำได้เลย** (คำสั่ง Windows PowerShell หรือ macOS Terminal ด้านบน):
-- ระบบจะอัปเดตไฟล์ปลั๊กอิน สกิลทั้งหมด และสะพานเชื่อมต่อ UTF-8 ให้เป็นเวอร์ชันล่าสุดทันที
-- **ไฟล์ Endpoint (`~/.slegal/mcp/endpoint`) และไฟล์ API Key ส่วนตัว (`~/.slegal/mcp/api_key`) จะไม่ถูกลบหรือเขียนทับ** จึงไม่ต้องกรอก URL หรือ API Key ใหม่
-- *หมายเหตุสำหรับทีมบัญชี*: หากคีย์เดิมสร้างไว้ก่อนเปิด Phase 2 และยังไม่มี scope `accounting:draft` สามารถสร้างคีย์ใหม่ใน **ตั้งค่า > Integrations** โดยเลือก `accounting:read` + `accounting:draft` ตามตารางในขั้นที่ 1 แล้วเปลี่ยนคีย์ได้ทันที
+ทีมงานที่ติดตั้งไว้แล้วสามารถอัปเกรดจาก `v1.0.0` / `v1.1.0` เป็น **`v1.2.0`** ได้ทันทีโดย **รันคำสั่งติดตั้งด้านบนซ้ำได้เลย**:
+- ระบบจะอัปเดตปลั๊กอิน Antigravity (`~/.gemini/config/plugins/slegal/`), คัดลอกสกิลชุดใหม่ครบ **14 สกิล** ลงทั้งปลั๊กอินและ `~/.agents/skills/` (โดยคงสกิลส่วนตัวอื่นใน `~/.agents/skills/` ไว้ **100%**), และอัปเดตสะพานเชื่อมต่อ UTF-8
+- **ไฟล์ API Key ส่วนตัว (`~/.slegal/mcp/api_key`) และ Endpoint จริง (`~/.slegal/mcp/endpoint`) จะไม่ถูกลบหรือเขียนทับ** จึงไม่ต้องกรอก API Key ใหม่ (ยกเว้นกรณีไฟล์ `endpoint` เดิมยังเป็นค่าตัวอย่าง `example.com` และท่านส่ง `-BaseUrl` / `--base-url` จริง ระบบจะอัปเกรดให้โดยอัตโนมัติ)
+- *หมายเหตุสำหรับทีมทนายความ*: หากเดิมสร้างคีย์ไว้แค่ `legal:*` และต้องการตั้งเบิกค่าใช้จ่ายผ่าน `create-slegal-expense-claim` สามารถสร้างคีย์ 5-scope (`context:read`, `legal:read`, `legal:write`, `expenses:draft`, `evidence:write`) ใน **ตั้งค่า > Integrations** แล้วเปลี่ยนแทนไฟล์เดิมได้เลย
 
 ---
 
 ## ความปลอดภัย (ทำไม Repository นี้เปิดเป็น Public ได้อย่างปลอดภัย)
 
-1. **ไม่มี URL เซิร์ฟเวอร์จริง, API Key, หรือข้อมูลคดีใน Repository นี้แม้แต่ตัวเดียว**: URL สำนักงานและคีย์ส่วนตัวถูกเก็บแยกไว้บนเครื่องของผู้ใช้เองที่ `~/.slegal/mcp/endpoint` และ `~/.slegal/mcp/api_key` พร้อมการจำกัดสิทธิ์การเข้าถึงระดับผู้ใช้คนเดียว
-2. **สิทธิ์ตามตัวตนผู้ใช้งาน (Per-User RBAC)**: ทุกคำสั่งที่วิ่งผ่าน S-Legal MCP ใช้สิทธิ์ของเจ้าของ API Key นั้นจริงบนเซิร์ฟเวอร์ S-Legal (แยกคีย์ทนายกับบัญชีขาดจากกัน, ซ่อนยอดเงิน QT สำหรับคีย์ทนายทั่วไป, และจำกัด Partner Ledger/OMEC เฉพาะ `partner-ledger.manage`)
+1. **ไม่มี URL เซิร์ฟเวอร์จริง, API Key, ชื่อบุคคล/สำนักงานจริง หรือข้อมูลคดีใน Repository นี้แม้แต่ตัวเดียว**: URL สำนักงานและคีย์ส่วนตัวถูกเก็บแยกไว้บนเครื่องของผู้ใช้เองที่ `~/.slegal/mcp/endpoint` และ `~/.slegal/mcp/api_key` พร้อมการจำกัดสิทธิ์การเข้าถึงระดับผู้ใช้คนเดียว และตัวติดตั้งไม่มีแฟลกรับคีย์ผ่าน CLI
+2. **สิทธิ์ตามตัวตนผู้ใช้งาน (Per-User RBAC)**: ทุกคำสั่งที่วิ่งผ่าน S-Legal MCP ใช้สิทธิ์ของเจ้าของ API Key นั้นจริงบนเซิร์ฟเวอร์ S-Legal (คีย์ 5-scope ของทนายความถูกตัดเครื่องมือบัญชีและยอดเงิน QT ออกทั้งหมด, และ Partner Ledger/OMEC จำกัดเฉพาะ `partner-ledger.manage`)
 3. **เส้นแดงทางบัญชี (7 Accounting Red-Line Locks)**: AI ไม่สามารถโอนเงินธนาคาร โพสต์ GL ข้ามสเตทเมนต์ธนาคาร แก้ไข `PV` ที่โพสต์แล้ว ยื่นแบบภาษี หรืออนุมัติ `AP`/`COMP`/`OMEC` ได้ ดูรายละเอียดเพิ่มเติมที่ [docs/SECURITY.md](docs/SECURITY.md)
 
 ---

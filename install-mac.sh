@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Installs or updates the S-Legal Antigravity Plugin and UTF-8 MCP Bridge on macOS/Linux.
+# Installs or updates the S-Legal Antigravity Plugin (14 skills), cross-agent ~/.agents/skills/,
+# and UTF-8 MCP Bridge on macOS/Linux.
 # Supports local staging/cloned execution (--source-dir) and 1-command online install:
-#   curl -fsSL https://raw.githubusercontent.com/Somsanl/s-legal-agent-kit/main/install-mac.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Somsanl/s-legal-agent-kit/main/install-mac.sh | bash -s -- --base-url 'https://your-slegal-host.example.com'
 
 REPO_ARCHIVE_URL="https://github.com/Somsanl/s-legal-agent-kit/archive/refs/heads/main.tar.gz"
 SOURCE_DIR=""
@@ -11,6 +12,7 @@ TARGET_HOME="${HOME}"
 BASE_URL=""
 SKIP_CONFIG=0
 SKIP_KEY=0
+SKIP_AGENTS_SKILLS=0
 FORCE_REMOVE_COLLISION=0
 
 while [ "$#" -gt 0 ]; do
@@ -35,12 +37,16 @@ while [ "$#" -gt 0 ]; do
       SKIP_KEY=1
       shift
       ;;
+    --skip-agents-skills)
+      SKIP_AGENTS_SKILLS=1
+      shift
+      ;;
     --force-remove-global-collision)
       FORCE_REMOVE_COLLISION=1
       shift
       ;;
     -h|--help)
-      echo "Usage: install-mac.sh [--source-dir DIR] [--home-dir DIR] [--base-url URL] [--skip-config] [--skip-key] [--force-remove-global-collision]"
+      echo "Usage: install-mac.sh [--source-dir DIR] [--home-dir DIR] [--base-url URL] [--skip-config] [--skip-key] [--skip-agents-skills] [--force-remove-global-collision]"
       exit 0
       ;;
     *)
@@ -53,6 +59,19 @@ done
 info() { printf '[S-Legal] %s\n' "$1"; }
 ok()   { printf '[OK] %s\n' "$1"; }
 warn() { printf '[WARN] %s\n' "$1" >&2; }
+
+assert_not_symlink() {
+  local path="$1"
+  local label="$2"
+  if [ -L "$path" ]; then
+    echo "[ERROR] $label ($path) เป็น symlink ซึ่งไม่อนุญาตเพื่อความปลอดภัย กรุณาตรวจสอบหรือลบออกก่อน" >&2
+    exit 1
+  fi
+}
+
+has_controlling_tty() {
+  [ -r /dev/tty ] && (exec </dev/tty) 2>/dev/null
+}
 
 is_source_root() {
   local dir="$1"
@@ -124,9 +143,11 @@ else
   fi
 fi
 
-# 1. Install/update MCP Bridge into ~/.slegal/mcp/ (NEVER touch endpoint or api_key)
+# 1. Install/update MCP Bridge into ~/.slegal/mcp/ (NEVER overwrite valid api_key)
 SLEGAL_DIR="$TARGET_HOME/.slegal"
 MCP_DEST_DIR="$SLEGAL_DIR/mcp"
+assert_not_symlink "$SLEGAL_DIR" "โฟลเดอร์ .slegal"
+assert_not_symlink "$MCP_DEST_DIR" "โฟลเดอร์ .slegal/mcp"
 mkdir -p "$MCP_DEST_DIR"
 chmod 700 "$SLEGAL_DIR" "$MCP_DEST_DIR"
 cp "$KIT_ROOT/mcp/bridge.py" "$MCP_DEST_DIR/bridge.py"
@@ -137,11 +158,51 @@ RUN_SCRIPT_PATH="$MCP_DEST_DIR/run-slegal-mcp.py"
 ok "ติดตั้ง MCP Bridge UTF-8 ลง $MCP_DEST_DIR เรียบร้อย"
 
 # 2. Install/update Native Plugin into ~/.gemini/config/plugins/slegal/
-GEMINI_CONFIG_DIR="$TARGET_HOME/.gemini/config"
-PLUGIN_DEST_DIR="$GEMINI_CONFIG_DIR/plugins/slegal"
+GEMINI_DIR="$TARGET_HOME/.gemini"
+GEMINI_CONFIG_DIR="$GEMINI_DIR/config"
+PLUGINS_PARENT_DIR="$GEMINI_CONFIG_DIR/plugins"
+PLUGIN_DEST_DIR="$PLUGINS_PARENT_DIR/slegal"
+assert_not_symlink "$GEMINI_DIR" "โฟลเดอร์ .gemini"
+assert_not_symlink "$GEMINI_CONFIG_DIR" "โฟลเดอร์ .gemini/config"
+assert_not_symlink "$PLUGINS_PARENT_DIR" "โฟลเดอร์ plugins"
+assert_not_symlink "$PLUGIN_DEST_DIR" "โฟลเดอร์ปลั๊กอิน slegal"
+
 rm -rf "$PLUGIN_DEST_DIR"
 mkdir -p "$PLUGIN_DEST_DIR"
 cp -R "$KIT_ROOT/plugins/slegal/." "$PLUGIN_DEST_DIR/"
+find "$PLUGIN_DEST_DIR" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
+find "$PLUGIN_DEST_DIR" -type f -name '*.pyc' -delete 2>/dev/null || true
+
+# 2B. Install/update managed skills into cross-agent ~/.agents/skills/ (non-destructive)
+SOURCE_SKILLS_ROOT="$KIT_ROOT/plugins/slegal/skills"
+SKILL_COUNT=0
+for sd in "$SOURCE_SKILLS_ROOT"/*; do
+  if [ -d "$sd" ]; then
+    SKILL_COUNT=$((SKILL_COUNT + 1))
+  fi
+done
+
+if [ "$SKIP_AGENTS_SKILLS" -eq 0 ]; then
+  AGENTS_DIR="$TARGET_HOME/.agents"
+  AGENTS_SKILLS_DIR="$AGENTS_DIR/skills"
+  assert_not_symlink "$AGENTS_DIR" "โฟลเดอร์ .agents"
+  assert_not_symlink "$AGENTS_SKILLS_DIR" "โฟลเดอร์ .agents/skills"
+  mkdir -p "$AGENTS_SKILLS_DIR"
+
+  for sd in "$SOURCE_SKILLS_ROOT"/*; do
+    [ -d "$sd" ] || continue
+    skill_name="$(basename "$sd")"
+    dest_skill_dir="$AGENTS_SKILLS_DIR/$skill_name"
+    assert_not_symlink "$dest_skill_dir" "โฟลเดอร์สกิล $skill_name"
+    rm -rf "$dest_skill_dir"
+    cp -R "$sd" "$dest_skill_dir"
+    find "$dest_skill_dir" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
+    find "$dest_skill_dir" -type f -name '*.pyc' -delete 2>/dev/null || true
+  done
+  ok "อัปเดตสกิลมาตรฐานทั้ง $SKILL_COUNT สกิลลง $AGENTS_SKILLS_DIR เรียบร้อย (สกิลส่วนตัวอื่นคงเดิม 100%)"
+else
+  info "ข้ามการคัดลอกสกิลลง ~/.agents/skills/ (--skip-agents-skills)"
+fi
 
 # 3. Write machine-resolved mcp_config.json inside plugin
 "$PYTHON_BIN" - "$PLUGIN_DEST_DIR/mcp_config.json" "$PYTHON_BIN" "$RUN_SCRIPT_PATH" <<'PYEOF'
@@ -164,7 +225,7 @@ data = {
 }
 Path(out_path).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 PYEOF
-ok "ติดตั้งปลั๊กอินและตั้งค่า mcp_config.json (-X utf8) ใน $PLUGIN_DEST_DIR เรียบร้อย"
+ok "ติดตั้งปลั๊กอิน ($SKILL_COUNT สกิล) และตั้งค่า mcp_config.json (-X utf8) ใน $PLUGIN_DEST_DIR เรียบร้อย"
 
 # 4. Check legacy global ~/.gemini/config/mcp_config.json collision
 GLOBAL_MCP_PATH="$GEMINI_CONFIG_DIR/mcp_config.json"
@@ -186,7 +247,7 @@ PYEOF
     warn "พบการตั้งค่า 'slegal' เดิมซ้ำซ้อนใน $GLOBAL_MCP_PATH (สำรองไว้ที่ $BACKUP_PATH)"
 
     DO_REMOVE="$FORCE_REMOVE_COLLISION"
-    if [ "$DO_REMOVE" -eq 0 ] && [ "$SKIP_KEY" -eq 0 ] && [ "$SKIP_CONFIG" -eq 0 ] && [ -r /dev/tty ]; then
+    if [ "$DO_REMOVE" -eq 0 ] && [ "$SKIP_KEY" -eq 0 ] && [ "$SKIP_CONFIG" -eq 0 ] && has_controlling_tty; then
       printf "ต้องการลบเฉพาะคีย์ 'slegal' ออกจาก Global mcp_config.json เพื่อไม่ให้ชนกับปลั๊กอินหรือไม่? (Y/n): " >/dev/tty
       read -r ans </dev/tty || ans="n"
       case "$(printf '%s' "$ans" | tr '[:upper:]' '[:lower:]')" in
@@ -210,20 +271,34 @@ PYEOF
   fi
 fi
 
-# 5A. S-Legal Endpoint onboarding (~/.slegal/mcp/endpoint)
+normalize_url_py() {
+  local raw_url="$1"
+  local allow_ph="$2"
+  "$PYTHON_BIN" -c 'import sys; sys.path.insert(0, sys.argv[1]); import bridge; print(bridge.normalize_endpoint_url(sys.stdin.read().strip(), allow_placeholder=(sys.argv[2] == "1")))' "$MCP_DEST_DIR" "$allow_ph" <<<"$raw_url"
+}
+
+is_placeholder_url() {
+  local ep="$1"
+  "$PYTHON_BIN" -c 'import sys, urllib.parse; h = (urllib.parse.urlsplit(sys.stdin.read().strip()).hostname or "").lower(); sys.exit(0 if h == "example.com" or h.endswith(".example.com") else 1)' <<<"$ep"
+}
+
+# 5A. S-Legal Endpoint onboarding (~/.slegal/mcp/endpoint) — idempotent & placeholder-upgrade aware
 ENDPOINT_FILE_PATH="$MCP_DEST_DIR/endpoint"
+assert_not_symlink "$ENDPOINT_FILE_PATH" "ไฟล์ endpoint"
 HAS_EXISTING_ENDPOINT=0
+EXISTING_ENDPOINT=""
 USED_PLACEHOLDER_ENDPOINT=0
-if [ -L "$ENDPOINT_FILE_PATH" ]; then
-  echo "[ERROR] ไฟล์ $ENDPOINT_FILE_PATH เป็น symlink ซึ่งไม่อนุญาต กรุณาลบและสร้างใหม่" >&2
-  exit 1
-fi
 if [ -f "$ENDPOINT_FILE_PATH" ] && [ -s "$ENDPOINT_FILE_PATH" ]; then
-  if "$PYTHON_BIN" -c 'import sys; from pathlib import Path; sys.exit(0 if Path(sys.argv[1]).read_text(encoding="utf-8-sig").strip() else 1)' "$ENDPOINT_FILE_PATH"; then
+  EXISTING_ENDPOINT="$("$PYTHON_BIN" -c 'import sys; from pathlib import Path; print(Path(sys.argv[1]).read_text(encoding="utf-8-sig").strip())' "$ENDPOINT_FILE_PATH")"
+  if [ -n "$EXISTING_ENDPOINT" ]; then
     HAS_EXISTING_ENDPOINT=1
     chmod 600 "$ENDPOINT_FILE_PATH"
-    ok "พบ S-Legal Endpoint เดิมที่ $ENDPOINT_FILE_PATH — คงไว้ไม่เปลี่ยนแปลง"
   fi
+fi
+
+ALLOW_PH=0
+if [ "$SKIP_KEY" -eq 1 ] || [ "$SKIP_CONFIG" -eq 1 ]; then
+  ALLOW_PH=1
 fi
 
 if [ "$HAS_EXISTING_ENDPOINT" -eq 0 ]; then
@@ -232,30 +307,17 @@ if [ "$HAS_EXISTING_ENDPOINT" -eq 0 ]; then
   else
     RAW_ENDPOINT="$BASE_URL"
     if [ -z "$RAW_ENDPOINT" ]; then
-      if [ ! -r /dev/tty ]; then
-        echo "[ERROR] ไม่พบ TTY สำหรับกรอก S-Legal URL (หากรันอัตโนมัติใช้ --base-url หรือ --skip-config)" >&2
+      if ! has_controlling_tty; then
+        echo "[ERROR] ไม่พบ controlling TTY (/dev/tty) สำหรับกรอก S-Legal URL — กรุณารันใน Terminal แบบโต้ตอบ หรือส่ง --base-url <URL> (หรือ --skip-config)" >&2
         exit 1
       fi
       printf '\n' >/dev/tty
-      info "กรุณากรอก S-Legal URL ของสำนักงานท่าน (เช่น https://your-slegal-host.example.com)"
+      info "กรุณากรอก S-Legal URL ของสำนักงานท่าน (เช่น https://your-slegal-host.example.com)" >/dev/tty
       printf "S-Legal Base URL: " >/dev/tty
       IFS= read -r RAW_ENDPOINT </dev/tty || RAW_ENDPOINT=""
     fi
 
-    ALLOW_PH=0
-    if [ "$SKIP_KEY" -eq 1 ] || [ "$SKIP_CONFIG" -eq 1 ]; then
-      ALLOW_PH=1
-    fi
-
-    NORMALIZED_EP="$("$PYTHON_BIN" - "$MCP_DEST_DIR" "$ALLOW_PH" <<'PYEOF' <<<"$RAW_ENDPOINT"
-import sys
-sys.path.insert(0, sys.argv[1])
-import bridge
-allow_ph = sys.argv[2] == "1"
-raw = sys.stdin.read().strip()
-print(bridge.normalize_endpoint_url(raw, allow_placeholder=allow_ph))
-PYEOF
-)" || {
+    NORMALIZED_EP="$(normalize_url_py "$RAW_ENDPOINT" "$ALLOW_PH")" || {
       echo "[ERROR] รูปแบบ S-Legal URL ไม่ถูกต้อง (ต้องเป็น https:// ของสำนักงานจริง)" >&2
       exit 1
     }
@@ -265,23 +327,52 @@ PYEOF
       printf '%s\n' "$NORMALIZED_EP" > "$ENDPOINT_FILE_PATH"
     )
     chmod 600 "$ENDPOINT_FILE_PATH"
+    if is_placeholder_url "$NORMALIZED_EP"; then
+      USED_PLACEHOLDER_ENDPOINT=1
+    fi
     ok "บันทึก S-Legal Endpoint ลง $ENDPOINT_FILE_PATH เรียบร้อย"
   fi
-fi
-
-if [ -f "$ENDPOINT_FILE_PATH" ]; then
-  if "$PYTHON_BIN" -c 'import sys, urllib.parse; from pathlib import Path; h = (urllib.parse.urlsplit(Path(sys.argv[1]).read_text().strip()).hostname or "").lower(); sys.exit(0 if h == "example.com" or h.endswith(".example.com") else 1)' "$ENDPOINT_FILE_PATH"; then
-    USED_PLACEHOLDER_ENDPOINT=1
+else
+  EXISTING_IS_PH=0
+  if is_placeholder_url "$EXISTING_ENDPOINT"; then
+    EXISTING_IS_PH=1
+  fi
+  if [ -n "$BASE_URL" ]; then
+    CANDIDATE_NORM="$(normalize_url_py "$BASE_URL" "$ALLOW_PH")" || {
+      echo "[ERROR] รูปแบบ --base-url ไม่ถูกต้อง" >&2
+      exit 1
+    }
+    CANDIDATE_IS_PH=0
+    if is_placeholder_url "$CANDIDATE_NORM"; then
+      CANDIDATE_IS_PH=1
+    fi
+    if [ "$EXISTING_IS_PH" -eq 1 ] && [ "$CANDIDATE_IS_PH" -eq 0 ]; then
+      (
+        umask 077
+        printf '%s\n' "$CANDIDATE_NORM" > "$ENDPOINT_FILE_PATH"
+      )
+      chmod 600 "$ENDPOINT_FILE_PATH"
+      USED_PLACEHOLDER_ENDPOINT=0
+      ok "อัปเกรด S-Legal Endpoint จากค่าตัวอย่างเป็น URL จริงที่ $ENDPOINT_FILE_PATH เรียบร้อย"
+    else
+      USED_PLACEHOLDER_ENDPOINT="$EXISTING_IS_PH"
+      EXISTING_NORM_CMP="$(normalize_url_py "$EXISTING_ENDPOINT" 1 2>/dev/null || printf '%s' "$EXISTING_ENDPOINT")"
+      if [ "$EXISTING_NORM_CMP" = "$CANDIDATE_NORM" ]; then
+        ok "พบ S-Legal Endpoint เดิมที่ $ENDPOINT_FILE_PATH (ตรงกับ --base-url ที่ระบุ — คงไว้ไม่เปลี่ยนแปลง)"
+      else
+        info "พบ S-Legal Endpoint เดิมที่ $ENDPOINT_FILE_PATH — คงค่าเดิมไว้ไม่เขียนทับ (หากต้องการเปลี่ยน URL ให้ลบไฟล์นี้แล้วรันใหม่)"
+      fi
+    fi
+  else
+    USED_PLACEHOLDER_ENDPOINT="$EXISTING_IS_PH"
+    ok "พบ S-Legal Endpoint เดิมที่ $ENDPOINT_FILE_PATH — คงไว้ไม่เปลี่ยนแปลง"
   fi
 fi
 
-# 5B. Personal API Key onboarding (~/.slegal/mcp/api_key)
+# 5B. Personal API Key onboarding (~/.slegal/mcp/api_key) — NEVER accept via CLI flag, NEVER overwrite valid key
 KEY_FILE_PATH="$MCP_DEST_DIR/api_key"
+assert_not_symlink "$KEY_FILE_PATH" "ไฟล์ api_key"
 HAS_EXISTING_KEY=0
-if [ -L "$KEY_FILE_PATH" ]; then
-  echo "[ERROR] ไฟล์ $KEY_FILE_PATH เป็น symlink ซึ่งไม่อนุญาต กรุณาลบและสร้างใหม่" >&2
-  exit 1
-fi
 if [ -f "$KEY_FILE_PATH" ] && [ -s "$KEY_FILE_PATH" ]; then
   if "$PYTHON_BIN" -c 'import sys; from pathlib import Path; sys.exit(0 if Path(sys.argv[1]).read_text(encoding="utf-8-sig").strip() else 1)' "$KEY_FILE_PATH"; then
     HAS_EXISTING_KEY=1
@@ -294,12 +385,12 @@ if [ "$HAS_EXISTING_KEY" -eq 0 ]; then
   if [ "$SKIP_KEY" -eq 1 ] || [ "$SKIP_CONFIG" -eq 1 ]; then
     warn "ข้ามการกรอก API Key (--skip-key) — ก่อนใช้งานจริงให้นำคีย์มาใส่ใน $KEY_FILE_PATH และ chmod 600"
   else
-    if [ ! -r /dev/tty ]; then
-      echo "[ERROR] ไม่พบ TTY สำหรับกรอก API Key แบบซ่อนตัวอักษร (หากรันอัตโนมัติใช้ --skip-key)" >&2
+    if ! has_controlling_tty; then
+      echo "[ERROR] ไม่พบ controlling TTY (/dev/tty) สำหรับกรอก API Key แบบซ่อนตัวอักษร — กรุณารันใน Terminal แบบโต้ตอบ หรือใช้ --skip-key" >&2
       exit 1
     fi
     printf '\n' >/dev/tty
-    info "กรุณาวาง S-Legal API Key ของท่าน (จากเมนู ตั้งค่า > Integrations ใน S-Legal)"
+    info "กรุณาวาง S-Legal API Key ของท่าน (จากเมนู ตั้งค่า > Integrations ใน S-Legal)" >/dev/tty
     printf "S-Legal API Key (ตัวอักษรจะถูกซ่อน): " >/dev/tty
     IFS= read -r -s RAW_KEY </dev/tty || RAW_KEY=""
     printf '\n' >/dev/tty

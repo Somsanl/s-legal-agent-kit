@@ -17,11 +17,13 @@ Repository `Somsanl/s-legal-agent-kit` เผยแพร่เฉพาะ:
 
 1. **อ่านค่าจากไฟล์บนเครื่องผู้ใช้เท่านั้น**:
    - `bridge.py` และ `run-slegal-mcp.py` อ่าน URL ปลายทางจาก **`~/.slegal/mcp/endpoint`** (แปลง `https://host` -> `https://host/api/mcp` อัตโนมัติ และ fail-closed ทันทีหากไฟล์หายหรือยังเป็น `example.com`)
-   - อ่าน API Key จาก **`~/.slegal/mcp/api_key`** เพียงแห่งเดียว (ไม่อ่านจากอาร์กิวเมนต์คำสั่ง และไม่ใช้ `SLEGAL_API_KEY` environment variable)
-2. **การป้องกันไฟล์ระดับระบบปฏิบัติการ**:
-   - **Windows**: ตัวติดตั้งกำหนดสิทธิ์ NTFS ด้วย `icacls` ให้เข้าถึงได้เฉพาะเจ้าของบัญชีปัจจุบันเท่านั้น (`/inheritance:r`)
-   - **macOS / Linux**: ตัวติดตั้งกำหนดสิทธิ์โฟลเดอร์ `700` และไฟล์ `600` (`chmod 600 ~/.slegal/mcp/api_key`) และ `bridge.py` จะปฏิเสธการอ่านทันทีหากพบว่าเป็น Symlink หรือขนาดเกิน 512 ไบต์
-3. **ห้ามเปิดเผยคีย์ในแชตหรือไฟล์งาน**: กฎใน `plugins/slegal/rules/AGENTS.md` ห้ามไม่ให้ AI พิมพ์ ส่งต่อ หรือบันทึกคีย์ `slk_...` ลงในคำสั่ง ข้อความตอบกลับ หรือไฟล์ในโปรเจกต์
+   - อ่าน API Key จาก **`~/.slegal/mcp/api_key`** เพียงแห่งเดียว (ตัวติดตั้ง `install-windows.ps1` และ `install-mac.sh` **ห้ามรับ API Key ผ่าน CLI arguments** เช่น `-ApiKey` / `--api-key` เพื่อไม่ให้คีย์ติดอยู่ใน shell history และไม่อ่านจาก `SLEGAL_API_KEY` environment variable)
+2. **การป้องกันไฟล์และโฟลเดอร์ระดับระบบปฏิบัติการ**:
+   - **Windows**: ตัวติดตั้งกำหนดสิทธิ์ NTFS ด้วย `icacls` ให้เข้าถึงได้เฉพาะเจ้าของบัญชีปัจจุบันเท่านั้น (`/inheritance:r`) และตรวจสอบ Reparse Point / Symlink ก่อนเขียนไฟล์หรือซิงค์สกิลลง `~/.gemini/config/plugins/slegal/` และ `~/.agents/skills/` (ซิงค์เฉพาะสกิลที่ชุดนี้ดูแล ไม่ลบสกิลส่วนตัวอื่น)
+   - **macOS / Linux**: ตัวติดตั้งกำหนดสิทธิ์โฟลเดอร์ `700` และไฟล์ `600` (`chmod 600 ~/.slegal/mcp/api_key`), อ่านค่าแบบโต้ตอบผ่าน `/dev/tty` เมื่อรันผ่าน pipe `curl | bash`, และ `bridge.py` จะปฏิเสธการอ่านทันทีหากพบว่าเป็น Symlink หรือขนาดเกิน 512 ไบต์
+3. **การแยกสิทธิ์บทบาท (`Lawyer 5-Scope Isolation`) & ห้ามเปิดเผยคีย์**:
+   - คีย์บทบาททนายความ (`context:read`, `legal:read`, `legal:write`, `expenses:draft`, `evidence:write`) ถูกเซิร์ฟเวอร์ตัดสิทธิ์เครื่องมือบัญชีทั้งหมด (`0` accounting tools) และซ่อนยอดใบเสนอราคาโดยอัตโนมัติ
+   - กฎใน `plugins/slegal/rules/AGENTS.md` ห้ามไม่ให้ AI พิมพ์ ส่งต่อ หรือบันทึกคีย์ `slk_...` ลงในคำสั่ง ข้อความตอบกลับ หรือไฟล์ในโปรเจกต์
 
 ---
 
